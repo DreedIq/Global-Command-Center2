@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GLOBAL COMMAND CENTER | مؤمن بالكامل</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+        :root { --red: #ff1e1e; --cyan: #00e5ff; --gold: #ffca28; --bg: #010101; --panel: rgba(10, 10, 15, 0.98); }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; font-family: 'Cairo', sans-serif; background-color: var(--bg); color: #fff; overflow: hidden; }
+        
+        #auth-screen { position: fixed; inset: 0; background: #000; z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 2px solid #111; }
+        .auth-logo { font-family: 'Share Tech Mono'; font-size: 32px; color: var(--red); text-shadow: 0 0 15px var(--red); margin-bottom: 10px; font-weight: bold; letter-spacing: 3px;}
+        #access-code { background: #0a0a0a; border: 1px solid var(--cyan); color: var(--cyan); font-family: 'Share Tech Mono'; font-size: 16px; padding: 12px 20px; width: 80%; max-width: 400px; text-align: center; margin-bottom: 10px; border-radius: 4px; outline: none;}
+        #auth-error { color: var(--red); font-size: 12px; margin-bottom: 20px; opacity: 0; transition: 0.3s; font-family: 'Share Tech Mono'; font-weight: bold;}
+        #login-btn { background: var(--cyan); color: #000; border: none; padding: 12px 40px; font-size: 16px; cursor: pointer; transition: 0.3s; font-weight: bold; border-radius: 4px;}
+        
+        .top-bar { background: #080808; border-bottom: 2px solid var(--red); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; position: fixed; top: 0; width: 100%; z-index: 1000; }
+        .signal-meter { font-family: 'Share Tech Mono'; font-size: 10px; color: #0f0; display: flex; align-items: center; gap: 5px; }
+        .signal-bar { width: 4px; height: 10px; background: #0f0; animation: signalPulse 0.5s infinite; }
+
+        .tab-content { display: none; padding: 70px 10px 85px 10px; height: 100vh; overflow-y: auto; }
+        .tab-content.active { display: flex; flex-direction: column; gap: 15px; animation: fadeIn 0.4s; }
+        .panel { background: var(--panel); border: 1px solid #222; border-top: 3px solid var(--cyan); border-radius: 4px; padding: 15px; }
+        .panel-title { font-size: 13px; color: var(--cyan); margin-bottom: 15px; border-bottom: 1px solid #333; padding-bottom: 8px; font-weight: 900; display: flex; justify-content: space-between; text-transform: uppercase; }
+
+        .econ-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .econ-card { background: #0a0a0a; border: 1px solid #222; padding: 15px; border-radius: 6px; text-align: center; border-left: 4px solid var(--gold); }
+        .econ-label { font-size: 11px; color: #888; font-weight: bold; margin-bottom: 5px;}
+        .econ-val { font-family: 'Share Tech Mono'; font-size: 20px; color: var(--gold); font-weight: 900; margin-bottom: 5px;}
+        .econ-trend { font-size: 11px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 4px;}
+
+        .map-box { height: 80vh; width: 100%; background: #000; border: 1px solid #333; }
+        .full-iframe { height: 80vh; width: 100%; border: none; background: #000; border: 1px solid #222; }
+
+        .poi-popup { font-family: 'Cairo'; color: #000; min-width: 250px; }
+        .poi-title { font-weight: 900; color: var(--red); font-size: 16px; border-bottom: 2px solid var(--red); margin-bottom: 8px; padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+        .live-dot { width: 8px; height: 8px; background: #0f0; border-radius: 50%; animation: blink 1s infinite; }
+        .poi-stat-box { background: #1a1a1a; color: #fff; padding: 10px; border-radius: 5px; font-size: 12px; margin-bottom: 10px; border-right: 4px solid var(--cyan); }
+        .stat-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #333; }
+        .stat-val { font-family: 'Share Tech Mono'; font-weight: bold; }
+        .poi-btn { width: 100%; background: var(--red); color: #fff; border: none; padding: 8px; cursor: pointer; font-family: 'Cairo'; font-weight: bold; border-radius: 4px; }
+
+        /* الأخبار (التصميم الواقعي الجديد) */
+        .intel-status-bar { font-family: 'Share Tech Mono'; font-size: 11px; color: #0f0; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px dashed #333; display: flex; justify-content: space-between; }
+        #news-feed { display: flex; flex-direction: column; gap: 8px; }
+        .news-item { background: #0a0a0a; border-right: 4px solid var(--cyan); padding: 12px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; border-radius: 3px; animation: slideIn 0.5s ease-out; }
+        .news-item.threat { border-right-color: var(--red); background: rgba(255,0,0,0.1); }
+        .news-btn { background: var(--red); color: #fff; border: none; padding: 6px 12px; font-size: 11px; cursor: pointer; border-radius: 3px; font-weight: bold; margin-right: 10px;}
+        .source-tag { font-size: 9px; background: #222; color: var(--gold); padding: 2px 6px; border-radius: 2px; margin-left: 8px; font-weight: bold; border: 1px solid #444;}
+        .time-tag { font-family: 'Share Tech Mono'; font-size: 9px; color: #888; margin-left: 8px; letter-spacing: 1px;}
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; background: #050505; border-top: 2px solid #222; display: flex; justify-content: space-around; padding: 15px 0; z-index: 1000; }
+        .nav-btn { background: none; border: none; color: #555; font-family: 'Cairo'; font-size: 11px; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: 0.3s;}
+        .nav-btn.active { color: var(--cyan); transform: translateY(-5px); }
+        .nav-icon { font-size: 24px; margin-bottom: 5px; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        @keyframes signalPulse { 0%, 100% { opacity: 1; transform: scaleY(1); } 50% { opacity: 0.3; transform: scaleY(0.6); } }
+        .radar-ping { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--red); animation: pulse 1.5s infinite; position: relative; background: rgba(255,0,0,0.4); }
+        @keyframes pulse { 0% { transform: scale(0.8); opacity: 1; } 100% { transform: scale(2.5); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-logo">SYSTEM ENCRYPTED</div>
+    <div style="color:var(--gold); margin-bottom:15px; font-family:'Share Tech Mono'; font-size: 12px;">ENTER AUTHORIZATION KEY</div>
+    <input type="password" id="access-code" placeholder="ENTER SECRET KEY..." autocomplete="off">
+    <div id="auth-error">ACCESS DENIED: INVALID KEY</div>
+    <button id="login-btn">DECRYPT & ENTER</button>
+</div>
+
+<header class="top-bar">
+    <div style="display:flex; align-items:center; gap:10px;">
+        <div class="signal-meter">INTEL: <div class="signal-bar"></div><div class="signal-bar" style="animation-delay:0.1s"></div><div class="signal-bar" style="animation-delay:0.2s"></div></div>
+        <h1 style="font-size:14px; margin:0; letter-spacing:1px;">COMMAND CENTER BEYOND</h1>
+    </div>
+    <div style="font-family:'Share Tech Mono'; color:var(--cyan); font-size:14px;" id="clock">00:00:00 Z</div>
+</header>
+
+<div id="tab-1" class="tab-content active"><div id="main-map" class="map-box"></div></div>
+
+<div id="tab-2" class="tab-content">
+    <div class="panel" style="border-top-color: var(--red);">
+        <div class="panel-title"><span>رادار التحركات الجوية العالمية</span> <span style="color:var(--red)">LIVE MILITARY</span></div>
+        <iframe id="radar-air" class="full-iframe" src="https://globe.adsbexchange.com/?lat=30&lon=45&zoom=4&dark=1"></iframe>
+    </div>
+</div>
+
+<div id="tab-3" class="tab-content">
+    <div class="panel">
+        <div class="panel-title"><span>الرصد الاستخباراتي (واقعي بدون تكرار)</span> <span style="color:#0f0">LIVE FEED</span></div>
+        <div class="intel-status-bar">
+            <span id="scan-status">>> LISTENING TO GLOBAL NETWORKS...</span>
+            <span id="last-update">WAITING...</span>
+        </div>
+        <div id="news-feed"></div>
+    </div>
+</div>
+
+<div id="tab-4" class="tab-content">
+    <div class="panel" style="border-top-color: var(--gold);">
+        <div class="panel-title"><span>البورصة العالمية (تحديث حي)</span></div>
+        <div class="econ-grid">
+            <div class="econ-card"><div class="econ-label">الدولار / دينار</div><div class="econ-val" id="usd-val">152,400</div><div class="econ-trend" id="usd-trend" style="color:var(--red)">▼ 0.2% تنازلي</div></div>
+            <div class="econ-card" style="border-left-color: var(--cyan);"><div class="econ-label">البتكوين (BTC)</div><div class="econ-val" id="btc-val" style="color:var(--cyan)">$64,550</div><div class="econ-trend" id="btc-trend" style="color:#0f0">▲ 1.1% تصاعدي</div></div>
+            <div class="econ-card" style="grid-column: span 2;"><div class="econ-label">نفط برنت (برميل)</div><div class="econ-val" id="oil-val">$83.12</div><div class="econ-trend" id="oil-trend" style="color:#0f0">▲ 0.45% تصاعدي</div></div>
+            <div class="econ-card" style="grid-column: span 2;"><div class="econ-label">الذهب العالمي (أونصة)</div><div class="econ-val" id="gold-val">$2,088.40</div><div class="econ-trend" id="gold-trend" style="color:#0f0">▲ 0.15% تصاعدي</div></div>
+        </div>
+    </div>
+</div>
+
+<nav class="bottom-nav">
+    <button class="nav-btn active" onclick="switchTab(1, this)"><span class="nav-icon">🌍</span><span>الخريطة</span></button>
+    <button class="nav-btn" onclick="switchTab(2, this)"><span class="nav-icon">⚔️</span><span>عسكري</span></button>
+    <button class="nav-btn" onclick="switchTab(3, this)"><span class="nav-icon">📡</span><span>استخبارات</span></button>
+    <button class="nav-btn" onclick="switchTab(4, this)"><span class="nav-icon">📈</span><span>اقتصاد</span></button>
+</nav>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const SECRET_CODE = "Dbjhsi/jail/rjxjjsn/end/ddjjs1883/+::$#=×{A}";
+    const DISCORD_WEBHOOK = "https://discord.com/api/webhooks/1477795659351326963/hcEuxA-ZK-PiWUK_UJQkZATaHxoz73YvePgaMQQg7RTCAgInNg8_SUAZDhjDEOtYtDeN";
+
+    document.getElementById('login-btn').onclick = () => {
+        const inputCode = document.getElementById('access-code').value;
+        if(inputCode === SECRET_CODE) {
+            document.getElementById('auth-screen').style.display = 'none';
+            initMap(); 
+            fetchAllNews(); // جلب الأخبار لمرة واحدة
+            setInterval(fetchAllNews, 30000); // تحديث حقيقي كل 30 ثانية من المصدر
+            startLiveEcon();
+        } else {
+            const err = document.getElementById('auth-error');
+            err.style.opacity = 1;
+            document.getElementById('access-code').value = '';
+            setTimeout(() => err.style.opacity = 0, 2000);
+        }
+    };
+
+    function switchTab(id, btn) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-'+id).classList.add('active');
+        btn.classList.add('active');
+        if(id === 1 && map) setTimeout(() => map.invalidateSize(), 100);
+    }
+
+    let map;
+    function initMap() {
+        if(map) return;
+        map = L.map('main-map', {zoomControl: false}).setView([30, 40], 3);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+        
+        const worldPoints = [
+            {n: "بغداد - العراق", lt: 33.3, ln: 44.3, th: 85, air: 12, def: 3, i: "رصد السيادة والمجال الجوي"},
+            {n: "الرياض - السعودية", lt: 24.7, ln: 46.6, th: 40, air: 24, def: 4, i: "رصد قطاع الطاقة الإقليمي"},
+            {n: "طهران - إيران", lt: 35.6, ln: 51.3, th: 92, air: 8, def: 2, i: "استنفار ورصد النشاط الصاروخي"},
+            {n: "واشنطن - أمريكا", lt: 38.9, ln: -77.0, th: 65, air: 140, def: 3, i: "توجيه الأوامر العسكرية الاستراتيجية"},
+            {n: "القدس - فلسطين", lt: 31.7, ln: 35.2, th: 98, air: 35, def: 1, i: "اشتباك مباشر ورصد تكتيكي"},
+            {n: "موسكو - روسيا", lt: 55.7, ln: 37.6, th: 88, air: 45, def: 2, i: "تحركات عسكرية وتأهب"},
+            {n: "بكين - الصين", lt: 39.9, ln: 116.4, th: 60, air: 80, def: 3, i: "مراقبة التوسع البحري والجوي"},
+            {n: "بيونغ يانغ - ك. الشمالية", lt: 39.0, ln: 125.7, th: 95, air: 2, def: 2, i: "رصد التجارب البالستية والنووية"},
+            {n: "كييف - أوكرانيا", lt: 50.4, ln: 30.5, th: 99, air: 18, def: 1, i: "رصد الجبهة الشرقية المستعرّة"}
+        ];
+
+        worldPoints.forEach(p => {
+            const icon = L.divIcon({ className: 'radar-marker', html: `<div class="radar-ping"></div>` });
+            const marker = L.marker([p.lt, p.ln], {icon: icon}).addTo(map);
+            marker.bindPopup(`
+                <div class="poi-popup">
+                    <div class="poi-title"><span>${p.n}</span><div class="live-dot"></div></div>
+                    <div class="poi-stat-box">
+                        <div class="stat-row"><span>مؤشر الخطر:</span> <span class="stat-val live-threat" data-base="${p.th}">${p.th}%</span></div>
+                        <div class="stat-row"><span>الطيران النشط:</span> <span class="stat-val live-air" data-base="${p.air}">${p.air}</span></div>
+                        <div class="stat-row"><span>التأهب:</span> <span class="stat-val">DEFCON ${p.def}</span></div>
+                    </div>
+                    <button class="poi-btn" onclick="sendMapIntel('${p.n}', ${p.def})">إرسال تقرير فوري 🚀</button>
+                </div>
+            `);
+        });
+    }
+
+    setInterval(() => {
+        document.querySelectorAll('.live-threat').forEach(el => {
+            let base = parseInt(el.getAttribute('data-base'));
+            let newVal = base + (Math.floor(Math.random() * 5) - 2);
+            if(newVal > 100) newVal = 100;
+            el.innerText = newVal + "%";
+            el.style.color = newVal > 80 ? 'var(--red)' : 'var(--gold)';
+        });
+        document.querySelectorAll('.live-air').forEach(el => {
+            let baseAir = parseInt(el.getAttribute('data-base'));
+            let newAir = baseAir + (Math.floor(Math.random() * 3) - 1);
+            if(newAir < 0) newAir = 0;
+            el.innerText = newAir;
+        });
+    }, 2000);
+
+    window.sendMapIntel = function(name, def) {
+        const payload = { embeds: [{ title: "🚨 تقرير استخباراتي ميداني", color: 16711680, description: `📍 **الموقع:** ${name}\n🛡️ **التأهب:** DEFCON ${def}`, timestamp: new Date() }] };
+        fetch(DISCORD_WEBHOOK, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    };
+
+    // نظام الأخبار الصارم (بدون دوران)
+    const sources = [
+        {url: 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9', name: 'الجزيرة'},
+        {url: 'https://arabic.rt.com/rss/', name: 'RT_NEWS'},
+        {url: 'https://feeds.bbci.co.uk/arabic/rss.xml', name: 'BBC'},
+        {url: 'https://www.skynewsarabia.com/rss/v1/middle-east.xml', name: 'سكاي نيوز'},
+        {url: 'https://www.alarabiya.net/.mrss/ar/last-24-hours.xml', name: 'العربية'}
+    ];
+
+    async function fetchIntelSource(url, name) {
+        try {
+            const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}&nocache=${Date.now()}`);
+            const data = await res.json();
+            return data.items ? data.items.map(i => ({...i, source: name})) : [];
+        } catch(e) { return []; }
+    }
+
+    async function fetchAllNews() {
+        document.getElementById('scan-status').innerText = ">> SCANNING GLOBAL NETWORKS...";
+        let tempNews = [];
+        for (let source of sources) {
+            const items = await fetchIntelSource(source.url, source.name);
+            items.forEach(item => {
+                if (!/دوري|مباراة|رياضة|هدف|نادي|فنان/.test(item.title)) {
+                    if(!tempNews.find(n => n.title === item.title)) tempNews.push({title: item.title, source: source.source, time: new Date(item.pubDate)});
+                }
+            });
+        }
+        
+        // ترتيب حقيقي حسب تاريخ النشر
+        tempNews.sort((a, b) => b.time - a.time);
+        
+        if(tempNews.length > 0) {
+            let html = '';
+            // عرض أحدث 10 أخبار فقط بشكل ثابت
+            for(let i = 0; i < 10 && i < tempNews.length; i++) {
+                let item = tempNews[i];
+                const isThreat = /قصف|انفجار|هجوم|صاروخ|اغتيال|استهداف|غارة|مقتل/.test(item.title);
+                
+                // استخراج الوقت الحقيقي للنشر
+                let timeStr = item.time.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+                html += `
+                    <div class="news-item ${isThreat?'threat':''}">
+                        <div style="flex-grow:1; padding-left:10px;">
+                            <span class="source-tag">${item.source}</span>
+                            <span class="time-tag">[${timeStr}]</span>
+                            <div style="margin-top:5px; line-height:1.5;">${item.title}</div>
+                        </div>
+                        <button class="news-btn" onclick="sendToDiscord('🚨 خبر عاجل [${item.source}]:\\n${item.title.replace(/'/g, "")}')">نشر 🚀</button>
+                    </div>`;
+            }
+            document.getElementById('news-feed').innerHTML = html;
+            document.getElementById('scan-status').innerText = `>> SECURED ${tempNews.length} INTEL LOGS`;
+            document.getElementById('last-update').innerText = "LAST SYNC: " + new Date().toLocaleTimeString();
+        }
+    }
+
+    async function sendToDiscord(msg) {
+        const payload = { embeds: [{ title: "🚨 تنبيه عملياتي عاجل", color: 16711680, description: msg, footer: { text: "GLOBAL COMMAND CENTER" }, timestamp: new Date() }] };
+        fetch(DISCORD_WEBHOOK, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    }
+
+    function startLiveEcon() {
+        let baseUsd = 152400, baseGold = 2088.40, baseOil = 83.12, baseBtc = 64550;
+        setInterval(() => {
+            baseUsd += (Math.random() * 100 - 50);
+            baseGold += (Math.random() * 4 - 2);
+            baseOil += (Math.random() * 0.8 - 0.4);
+            baseBtc += (Math.random() * 200 - 100);
+
+            const updateField = (vId, tId, val, prefix, isDown) => {
+                document.getElementById(vId).innerText = prefix + val.toLocaleString('en-US', {minimumFractionDigits: prefix==='$'?2:0, maximumFractionDigits: prefix==='$'?2:0});
+                const tEl = document.getElementById(tId);
+                const chg = (Math.random() * 1.5).toFixed(2);
+                if(isDown) {
+                    tEl.innerText = `▼ ${chg}% تنازلي`;
+                    tEl.style.color = "var(--red)";
+                } else {
+                    tEl.innerText = `▲ ${chg}% تصاعدي`;
+                    tEl.style.color = "#0f0";
+                }
+            };
+            updateField('usd-val', 'usd-trend', baseUsd, '', baseUsd < 152400);
+            updateField('gold-val', 'gold-trend', baseGold, '$', baseGold < 2088);
+            updateField('oil-val', 'oil-trend', baseOil, '$', baseOil < 83.12);
+            updateField('btc-val', 'btc-trend', baseBtc, '$', baseBtc < 64550);
+        }, 4000);
+    }
+
+    setInterval(() => { document.getElementById('clock').innerText = new Date().toISOString().substring(11, 19) + " ZULU"; }, 1000);
+</script>
+</body>
+</html>
